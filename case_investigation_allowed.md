@@ -1,0 +1,190 @@
+- generic [ref=e3]:
+  - complementary [ref=e4]:
+    - generic [ref=e5]:
+      - generic [ref=e6]: AEGIS LOOP
+      - heading "Payment Defense" [level=1] [ref=e7]
+      - generic [ref=e8]: Adaptive Intelligence Infrastructure
+    - navigation [ref=e9]:
+      - generic [ref=e10]: SYSTEM WORKSPACES
+      - button "01 Executive Overview" [ref=e1818] [cursor=pointer]:
+        - generic [ref=e12]: "01"
+        - generic [ref=e13]: Executive Overview
+      - button "02 Attack Lab / Live Simulation" [ref=e1819] [cursor=pointer]:
+        - generic [ref=e16]: "02"
+        - generic [ref=e17]: Attack Lab / Live Simulation
+      - button "03 Defense Center" [ref=e19] [cursor=pointer]:
+        - generic [ref=e20]: "03"
+        - generic [ref=e21]: Defense Center
+      - button "04 Case Investigation" [ref=e22] [cursor=pointer]:
+        - generic [ref=e23]: "04"
+        - generic [ref=e24]: Case Investigation
+      - button "05 Evaluation & Metrics" [ref=e25] [cursor=pointer]:
+        - generic [ref=e26]: "05"
+        - generic [ref=e27]: Evaluation & Metrics
+    - generic [ref=e28]:
+      - generic [ref=e29]: AEGIS LOOP // v0.1.0
+      - generic [ref=e30]: Payment Network Defense
+  - main [ref=e31]:
+    - heading "Case Investigation" [level=2] [ref=e1820]
+    - generic [ref=e1821]:
+      - generic [ref=e1822]:
+        - generic [ref=e1823]:
+          - generic [ref=e1824]:
+            - generic [ref=e1825]: CASE INVESTIGATION
+            - generic [ref=e1826]:
+              - generic [ref=e1827]: bb88a169-cff3-47f9-96a2-d33e8c79b60c
+              - generic [ref=e1828]: ALLOW
+          - generic [ref=e1829]:
+            - generic [ref=e1830]:
+              - generic [ref=e1831]: TIMESTAMP
+              - generic [ref=e1832]: 2025-05-02T05:46:17.507000
+            - generic [ref=e1833]:
+              - generic [ref=e1834]: USER
+              - generic [ref=e1835]: d0855244-a208-47de-bb4e-f0ed46bd312e
+            - generic [ref=e1836]:
+              - generic [ref=e1837]: AMOUNT
+              - generic [ref=e1838]: $581.00
+        - generic [ref=e1839]:
+          - generic [ref=e1840]:
+            - generic [ref=e1841]: MERCHANT
+            - text: 7419300f-e10d-4fb2-9258-d815873452b5
+          - generic [ref=e1842]:
+            - generic [ref=e1843]: DEVICE
+            - text: 79b16511-692a-4311-a941-18eb229fe230
+          - generic [ref=e1844]:
+            - generic [ref=e1845]: FAMILY
+            - text: adaptive
+          - generic [ref=e1846]:
+            - generic [ref=e1847]: GROUND TRUTH
+            - text: Attack
+      - generic [ref=e1848]:
+        - generic [ref=e1849]:
+          - generic [ref=e1850]:
+            - generic [ref=e1851]:
+              - generic [ref=e1852]: T5 PIPELINE
+              - generic [ref=e1853]: Transaction Feature Values
+            - generic [ref=e1854]: 6 features
+          - generic [ref=e1855]:
+            - generic [ref=e1856]:
+              - generic [ref=e1857]:
+                - generic [ref=e1858]: Amount vs. Cardholder Median Ratio
+                - generic [ref=e1859]: amount_vs_median_ratio
+              - generic [ref=e1860]: "1.1238"
+            - generic [ref=e1861]:
+              - generic [ref=e1862]:
+                - generic [ref=e1863]: Inter-Txn Time Delta vs. Median Cadence
+                - generic [ref=e1864]: time_delta_vs_median_cadence
+              - generic [ref=e1865]: "2.8062"
+            - generic [ref=e1866]:
+              - generic [ref=e1867]:
+                - generic [ref=e1868]: Merchant Category in Top-5 Historical MCCs
+                - generic [ref=e1869]: mcc_match_top5
+              - generic [ref=e1870]: No (0)
+            - generic [ref=e1871]:
+              - generic [ref=e1872]:
+                - generic [ref=e1873]: Device Previously Seen for Cardholder
+                - generic [ref=e1874]: device_seen_before
+              - generic [ref=e1875]: No (0)
+            - generic [ref=e1876]:
+              - generic [ref=e1877]:
+                - generic [ref=e1878]: Rolling 24h Transaction Count
+                - generic [ref=e1879]: rolling_24h_count
+              - generic [ref=e1880]: "0"
+            - generic [ref=e1881]:
+              - generic [ref=e1882]:
+                - generic [ref=e1883]: Rolling 24h Total Amount
+                - generic [ref=e1884]: rolling_24h_amount
+              - generic [ref=e1885]: "0.00"
+        - generic [ref=e1886]:
+          - generic [ref=e1888]:
+            - generic [ref=e1889]: SCORING
+            - generic [ref=e1890]: Decision Breakdown
+          - generic [ref=e1891]:
+            - generic [ref=e1892]:
+              - generic [ref=e1893]:
+                - generic [ref=e1894]: GBT Score
+                - generic [ref=e1895]: Gradient Boosted Trees attack probability
+              - generic [ref=e1896]: "0.0208"
+            - generic [ref=e1899]:
+              - generic [ref=e1900]:
+                - generic [ref=e1901]: Anomaly Score
+                - generic [ref=e1902]: Autoencoder reconstruction anomaly
+              - generic [ref=e1903]: "0.0125"
+            - generic [ref=e1906]:
+              - generic [ref=e1907]:
+                - generic [ref=e1908]: Final Score
+                - generic [ref=e1909]: Combined weighted score
+              - generic [ref=e1910]: "0.0175"
+            - generic [ref=e1913]:
+              - generic [ref=e1914]: DECISION
+              - generic [ref=e1915]: ALLOW
+          - generic [ref=e1916]:
+            - generic [ref=e1917]: POLICY
+            - generic [ref=e1918]: "final = 0.6 × gbt + 0.4 × anomaly · Thresholds: 0.40 (review) / 0.75 (block)"
+      - generic [ref=e1919]:
+        - generic [ref=e1920]:
+          - generic [ref=e1921]:
+            - generic [ref=e1922]: LOCAL ATTRIBUTION
+            - generic [ref=e1923]: Why This Transaction Scored This Way
+          - generic [ref=e1924]: Per-transaction decision-path attribution for this specific prediction — not global model importances
+        - generic [ref=e1925]:
+          - generic [ref=e1926]:
+            - generic [ref=e1927]:
+              - generic [ref=e1928]: "1"
+              - generic [ref=e1929]:
+                - generic [ref=e1930]: Device Previously Seen for Cardholder
+                - generic [ref=e1931]: device_seen_before
+            - generic [ref=e1935]:
+              - generic [ref=e1936]: "-9.8982"
+              - generic [ref=e1937]: 36.9%
+              - generic [ref=e1938]: val=0.0000
+          - generic [ref=e1939]:
+            - generic [ref=e1940]:
+              - generic [ref=e1941]: "2"
+              - generic [ref=e1942]:
+                - generic [ref=e1943]: Rolling 24h Total Amount
+                - generic [ref=e1944]: rolling_24h_amount
+            - generic [ref=e1948]:
+              - generic [ref=e1949]: "-5.4784"
+              - generic [ref=e1950]: 20.4%
+              - generic [ref=e1951]: val=0.0000
+          - generic [ref=e1952]:
+            - generic [ref=e1953]:
+              - generic [ref=e1954]: "3"
+              - generic [ref=e1955]:
+                - generic [ref=e1956]: Rolling 24h Transaction Count
+                - generic [ref=e1957]: rolling_24h_count
+            - generic [ref=e1961]:
+              - generic [ref=e1962]: "-4.6167"
+              - generic [ref=e1963]: 17.2%
+              - generic [ref=e1964]: val=0.0000
+          - generic [ref=e1965]:
+            - generic [ref=e1966]:
+              - generic [ref=e1967]: "4"
+              - generic [ref=e1968]:
+                - generic [ref=e1969]: Amount vs. Cardholder Median Ratio
+                - generic [ref=e1970]: amount_vs_median_ratio
+            - generic [ref=e1974]:
+              - generic [ref=e1975]: "-3.9480"
+              - generic [ref=e1976]: 14.7%
+              - generic [ref=e1977]: val=1.1238
+          - generic [ref=e1978]:
+            - generic [ref=e1979]:
+              - generic [ref=e1980]: "5"
+              - generic [ref=e1981]:
+                - generic [ref=e1982]: Inter-Txn Time Delta vs. Median Cadence
+                - generic [ref=e1983]: time_delta_vs_median_cadence
+            - generic [ref=e1987]:
+              - generic [ref=e1988]: "+2.9098"
+              - generic [ref=e1989]: 10.8%
+              - generic [ref=e1990]: val=2.8062
+          - generic [ref=e1991]:
+            - generic [ref=e1992]:
+              - generic [ref=e1993]: "6"
+              - generic [ref=e1994]:
+                - generic [ref=e1995]: Merchant Category in Top-5 Historical MCCs
+                - generic [ref=e1996]: mcc_match_top5
+            - generic [ref=e1999]:
+              - generic [ref=e2000]: "+0.0000"
+              - generic [ref=e2001]: 0.0%
+              - generic [ref=e2002]: val=0.0000
