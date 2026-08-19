@@ -1,0 +1,110 @@
+{
+  "run_id": "run_234bbd1b",
+  "status": "completed",
+  "evaluated": true,
+  "adaptation_gain": 0.0054,
+  "formula": "F1(Adaptive Defense, held-out family, round 30) - F1(Baseline Defense, held-out family)",
+  "f1_adaptive_held_out": 0.9637,
+  "f1_baseline_held_out": 0.9583,
+  "baseline": {
+    "known_attacks": {
+      "precision": 1.0,
+      "recall": 0.8212,
+      "f1": 0.9018,
+      "fpr": 0.0,
+      "tp": 147,
+      "fp": 0,
+      "fn": 32,
+      "tn": 127
+    },
+    "held_out_family": {
+      "precision": 1.0,
+      "recall": 0.92,
+      "f1": 0.9583,
+      "fpr": 0.0,
+      "tp": 92,
+      "fp": 0,
+      "fn": 8,
+      "tn": 127
+    }
+  },
+  "adaptive": {
+    "known_attacks": {
+      "precision": 1.0,
+      "recall": 0.9944,
+      "f1": 0.9972,
+      "fpr": 0.0,
+      "tp": 178,
+      "fp": 0,
+      "fn": 1,
+      "tn": 127
+    },
+    "evolved_attacker_strategies": {
+      "precision": 1.0,
+      "recall": 0.9667,
+      "f1": 0.9831,
+      "fpr": 0.0,
+      "tp": 29,
+      "fp": 0,
+      "fn": 1,
+      "tn": 127
+    },
+    "held_out_family": {
+      "precision": 1.0,
+      "recall": 0.93,
+      "f1": 0.9637,
+      "fpr": 0.0,
+      "tp": 93,
+      "fp": 0,
+      "fn": 7,
+      "tn": 127
+    }
+  },
+  "held_out": {
+    "baseline_f1": 0.9583,
+    "adaptive_f1": 0.9637,
+    "adaptation_gain": 0.0054
+  },
+  "table_rows": [
+    {
+      "defense": "Baseline (static)",
+      "condition": "Known attacks",
+      "precision": 1.0,
+      "recall": 0.8212,
+      "f1": 0.9018,
+      "fpr": 0.0
+    },
+    {
+      "defense": "Baseline (static)",
+      "condition": "Held-out family",
+      "precision": 1.0,
+      "recall": 0.92,
+      "f1": 0.9583,
+      "fpr": 0.0
+    },
+    {
+      "defense": "Adaptive",
+      "condition": "Known attacks",
+      "precision": 1.0,
+      "recall": 0.9944,
+      "f1": 0.9972,
+      "fpr": 0.0
+    },
+    {
+      "defense": "Adaptive",
+      "condition": "Evolved attacker strategies",
+      "precision": 1.0,
+      "recall": 0.9667,
+      "f1": 0.9831,
+      "fpr": 0.0
+    },
+    {
+      "defense": "Adaptive",
+      "condition": "Held-out family",
+      "precision": 1.0,
+      "recall": 0.93,
+      "f1": 0.9637,
+      "fpr": 0.0
+    }
+  ]
+}
