@@ -5,8 +5,8 @@ FastAPI server providing ML-powered transaction risk scoring and simulation orch
 Includes T17 Failure-Handling Fallbacks (resilient SQLite failover, response caching, adaptation status).
 """
 
-from __future__ import annotations
-
+import sys
+import asyncio
 import json
 import logging
 import pathlib
@@ -35,16 +35,41 @@ logger = logging.getLogger(__name__)
 _ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
 _DEFAULT_DB_PATH = _ROOT / "data" / "aegis.db"
 
+from contextlib import asynccontextmanager
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """Silence benign Windows Proactor socket shutdown WinError 10054 on client disconnect."""
+    if sys.platform == "win32":
+        try:
+            loop = asyncio.get_running_loop()
+            original_handler = loop.get_exception_handler()
+
+            def custom_handler(loop: asyncio.AbstractEventLoop, context: dict[str, Any]) -> None:
+                exc = context.get("exception")
+                if isinstance(exc, ConnectionResetError) and getattr(exc, "winerror", None) == 10054:
+                    return
+                if original_handler:
+                    original_handler(loop, context)
+                else:
+                    loop.default_exception_handler(context)
+
+            loop.set_exception_handler(custom_handler)
+        except Exception:
+            pass
+    yield
+
 app = FastAPI(
     title="Aegis Loop",
     description="ML-powered transaction risk scoring and simulation API",
     version="0.1.0",
+    lifespan=lifespan,
 )
 
 # Allow the Vite dev server to call the API
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+    allow_origins=["*"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

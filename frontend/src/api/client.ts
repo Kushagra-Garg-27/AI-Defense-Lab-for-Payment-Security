@@ -8,6 +8,8 @@
  *   GET /api/runs/{id}/metrics, GET /api/cases/{id}.
  */
 
+export const BASE_URL = 'http://localhost:8000';
+
 export interface CreateRunPayload {
   mode: 'demo' | 'experiment';
   attack_family: 'baseline' | 'held_out';
@@ -138,63 +140,107 @@ export interface CaseDetailResponse {
   }>;
 }
 
-const BASE_URL = 'http://localhost:8000';
+export class ApiError extends Error {
+  status?: number;
+  isNotFound?: boolean;
+  isNetworkError?: boolean;
+  isAborted?: boolean;
+
+  constructor(message: string, status?: number, isNetworkError = false, isAborted = false) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.isNotFound = status === 404;
+    this.isNetworkError = isNetworkError;
+    this.isAborted = isAborted;
+  }
+}
 
 /**
- * Fetch wrapper with timeout and cold-start awareness.
+ * Fetch wrapper with timeout, cold-start awareness, and external signal support.
  */
 async function fetchWithTimeout(url: string, options: RequestInit = {}, timeoutMs = 8000): Promise<Response> {
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+
+  if (options.signal) {
+    if (options.signal.aborted) {
+      clearTimeout(timeoutId);
+      throw new ApiError('Request aborted by caller', undefined, false, true);
+    }
+    options.signal.addEventListener('abort', () => controller.abort(), { once: true });
+  }
+
   try {
     const res = await fetch(url, { ...options, signal: controller.signal });
     return res;
+  } catch (err: any) {
+    if (err.name === 'AbortError' || controller.signal.aborted) {
+      if (options.signal?.aborted) {
+        throw new ApiError('Request aborted by caller', undefined, false, true);
+      }
+      throw new ApiError(`Request timed out after ${timeoutMs}ms`, undefined, true, false);
+    }
+    throw new ApiError(err.message || 'Network connection unavailable', undefined, true, false);
   } finally {
     clearTimeout(timeoutId);
   }
 }
 
 export const api = {
-  async checkHealth(): Promise<{ status: string }> {
-    const res = await fetchWithTimeout(`${BASE_URL}/health`, {}, 3000);
-    if (!res.ok) throw new Error(`Health check failed: ${res.status}`);
+  async checkHealth(signal?: AbortSignal): Promise<{ status: string }> {
+    const res = await fetchWithTimeout(`${BASE_URL}/health`, { signal }, 3000);
+    if (!res.ok) throw new ApiError(`Health check failed: ${res.status}`, res.status);
     return res.json();
   },
 
-  async createRun(payload: CreateRunPayload): Promise<CreateRunResult> {
+  async createRun(payload: CreateRunPayload, signal?: AbortSignal): Promise<CreateRunResult> {
     const res = await fetchWithTimeout(`${BASE_URL}/api/runs`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
+      signal,
     });
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
-      throw new Error(err.detail || `Create run failed with status ${res.status}`);
+      throw new ApiError(err.detail || `Create run failed with status ${res.status}`, res.status);
     }
     return res.json();
   },
 
-  async getRun(runId: string): Promise<RunStatus> {
-    const res = await fetchWithTimeout(`${BASE_URL}/api/runs/${runId}`);
-    if (!res.ok) throw new Error(`Get run failed: ${res.status}`);
+  async getRun(runId: string, signal?: AbortSignal): Promise<RunStatus> {
+    const res = await fetchWithTimeout(`${BASE_URL}/api/runs/${encodeURIComponent(runId)}`, { signal });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new ApiError(err.detail || `Run '${runId}' not found (${res.status})`, res.status);
+    }
     return res.json();
   },
 
-  async getEvents(runId: string, since = '0'): Promise<EventsResponse> {
-    const res = await fetchWithTimeout(`${BASE_URL}/api/runs/${runId}/events?since=${since}`);
-    if (!res.ok) throw new Error(`Get events failed: ${res.status}`);
+  async getEvents(runId: string, since = '0', signal?: AbortSignal): Promise<EventsResponse> {
+    const res = await fetchWithTimeout(`${BASE_URL}/api/runs/${encodeURIComponent(runId)}/events?since=${encodeURIComponent(since)}`, { signal });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new ApiError(err.detail || `Events for '${runId}' not found (${res.status})`, res.status);
+    }
     return res.json();
   },
 
-  async getMetrics(runId: string): Promise<RunMetricsResponse> {
-    const res = await fetchWithTimeout(`${BASE_URL}/api/runs/${runId}/metrics`);
-    if (!res.ok) throw new Error(`Get metrics failed: ${res.status}`);
+  async getMetrics(runId: string, signal?: AbortSignal): Promise<RunMetricsResponse> {
+    const res = await fetchWithTimeout(`${BASE_URL}/api/runs/${encodeURIComponent(runId)}/metrics`, { signal });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new ApiError(err.detail || `Metrics for '${runId}' not found (${res.status})`, res.status);
+    }
     return res.json();
   },
 
-  async getCase(transactionId: string): Promise<CaseDetailResponse> {
-    const res = await fetchWithTimeout(`${BASE_URL}/api/cases/${transactionId}`);
-    if (!res.ok) throw new Error(`Get case failed: ${res.status}`);
+  async getCase(transactionId: string, signal?: AbortSignal): Promise<CaseDetailResponse> {
+    const res = await fetchWithTimeout(`${BASE_URL}/api/cases/${encodeURIComponent(transactionId)}`, { signal });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new ApiError(err.detail || `Transaction '${transactionId}' not found (${res.status})`, res.status);
+    }
     return res.json();
   },
 };

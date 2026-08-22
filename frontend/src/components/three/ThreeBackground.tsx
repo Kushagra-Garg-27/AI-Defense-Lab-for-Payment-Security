@@ -133,9 +133,9 @@ function ParticleNetwork({
         </bufferGeometry>
         <pointsMaterial
           color={color}
-          size={0.04}
+          size={0.05}
           transparent
-          opacity={0.6}
+          opacity={0.3}
           sizeAttenuation
         />
       </points>
@@ -151,7 +151,7 @@ function ParticleNetwork({
         <lineBasicMaterial
           color={lineColor}
           transparent
-          opacity={0.08}
+          opacity={0.05}
         />
       </lineSegments>
     </>
@@ -164,34 +164,34 @@ export interface ThreeBackgroundProps {
 
 const VARIANTS: Record<string, ParticleNetworkProps> = {
   default: {
-    count: 60,
-    color: '#6366f1',
+    count: 55,
+    color: '#4f46e5',
     lineColor: '#6366f1',
-    speed: 0.12,
+    speed: 0.1,
     spread: 10,
     connectionDistance: 2.8,
   },
   attack: {
-    count: 80,
-    color: '#ef4444',
+    count: 65,
+    color: '#dc2626',
     lineColor: '#ef4444',
-    speed: 0.2,
+    speed: 0.15,
     spread: 10,
     connectionDistance: 2.5,
   },
   defense: {
-    count: 50,
-    color: '#22c55e',
-    lineColor: '#22c55e',
-    speed: 0.1,
+    count: 45,
+    color: '#059669',
+    lineColor: '#10b981',
+    speed: 0.08,
     spread: 8,
     connectionDistance: 3,
   },
   subtle: {
-    count: 35,
+    count: 30,
     color: '#6366f1',
-    lineColor: '#6366f1',
-    speed: 0.08,
+    lineColor: '#818cf8',
+    speed: 0.06,
     spread: 12,
     connectionDistance: 3.5,
   },

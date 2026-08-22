@@ -75,7 +75,7 @@ function App() {
 
   const screenBodyRef = useRef<HTMLDivElement>(null);
 
-  // ─── Fetch Active Run Mode/Status ──────────────────────────────────────────
+  // ─── Fetch Active Run Mode/Status (Only polls while running/queued) ────────
   useEffect(() => {
     if (!activeRunId) {
       setActiveRunStatus(null);
@@ -83,20 +83,34 @@ function App() {
     }
 
     let isMounted = true;
+    let timer: ReturnType<typeof setInterval> | null = null;
+    const abortController = new AbortController();
+
     const fetchRunMeta = async () => {
       try {
-        const meta = await api.getRun(activeRunId);
-        if (isMounted) setActiveRunStatus(meta);
-      } catch {
-        // Handled silently
+        const meta = await api.getRun(activeRunId, abortController.signal);
+        if (!isMounted) return;
+        setActiveRunStatus(meta);
+
+        if (meta.status === 'completed' || meta.status === 'failed') {
+          if (timer) {
+            clearInterval(timer);
+            timer = null;
+          }
+        } else if (!timer) {
+          timer = setInterval(fetchRunMeta, 2000);
+        }
+      } catch (err: any) {
+        if (!isMounted || err.isAborted) return;
       }
     };
 
     fetchRunMeta();
-    const timer = setInterval(fetchRunMeta, 2500);
+
     return () => {
       isMounted = false;
-      clearInterval(timer);
+      if (timer) clearInterval(timer);
+      abortController.abort();
     };
   }, [activeRunId]);
 
@@ -107,6 +121,7 @@ function App() {
     activeScreen === 'defense-center' ||
     activeScreen === 'experiment-mode';
   const isRunActive = activeRunId !== null;
+  const isRunCompleted = activeRunStatus?.status === 'completed' || activeRunStatus?.status === 'failed';
 
   const {
     events,
@@ -118,6 +133,7 @@ function App() {
     runId: activeRunId,
     isActive: isLiveScreen && isRunActive,
     intervalMs: 500,
+    isRunCompleted,
   });
 
   // ─── Transaction selection: Attack Lab → Case Investigation ──────

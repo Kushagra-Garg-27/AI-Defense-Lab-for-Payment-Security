@@ -4,27 +4,24 @@
  * Single-transaction deep dive — static, on-click, no polling.
  * Answers: "Why did the defense decide what it decided, for this one transaction."
  *
- * Data source: exclusively GET /api/cases/{transaction_id} (T16).
- * Receives only transaction_id from T20's row click — never reuses
- * any field from the Attack Lab row object.
- *
- * States:
- *  - No transaction selected: clean empty state
- *  - Loading: honest loading indicator
- *  - 404 (unknown transaction_id): clear "case not found"
- *  - Error (fetch failure): T17-style resilience message
- *  - Success: full case detail
+ * Light Enterprise Intelligence Design System:
+ * - Forensic transaction card with 6 pipeline features.
+ * - Local tree contribution attribution bars.
+ * - Case Investigation Semantics:
+ *     BLOCK = Red (Flagged fraud transaction)
+ *     ALLOW = Green (Legitimate cleared spend)
+ *     REVIEW = Amber (Boundary probe)
  */
 
-import { useEffect, useState, useRef } from 'react';
-import { api } from '../api/client';
+import React, { useEffect, useState, useRef } from 'react';
+import { api, ApiError } from '../api/client';
 import type { CaseDetailResponse } from '../api/client';
+import { StatusNotice } from '../components/StatusNotice';
 
 export interface CaseInvestigationProps {
   transactionId: string | null;
 }
 
-/** Human-readable labels for the 6 pipeline features */
 const FEATURE_LABELS: Record<string, string> = {
   amount_vs_median_ratio: 'Amount vs. Cardholder Median Ratio',
   time_delta_vs_median_cadence: 'Inter-Txn Time Delta vs. Median Cadence',
@@ -34,7 +31,6 @@ const FEATURE_LABELS: Record<string, string> = {
   rolling_24h_amount: 'Rolling 24h Total Amount',
 };
 
-/** Canonical order of the 6 features */
 const FEATURE_ORDER: string[] = [
   'amount_vs_median_ratio',
   'time_delta_vs_median_cadence',
@@ -52,15 +48,9 @@ function formatFeatureValue(key: string, value: number): string {
     return String(Math.round(value));
   }
   if (key === 'rolling_24h_amount') {
-    return value.toFixed(2);
+    return `$${value.toFixed(2)}`;
   }
   return value.toFixed(4);
-}
-
-function decisionClass(decision: string): string {
-  if (decision === 'block') return 'decision-block';
-  if (decision === 'review') return 'decision-review';
-  return 'decision-allow';
 }
 
 export function CaseInvestigation({ transactionId }: CaseInvestigationProps) {
@@ -69,26 +59,25 @@ export function CaseInvestigation({ transactionId }: CaseInvestigationProps) {
   const [caseData, setCaseData] = useState<CaseDetailResponse | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [errorDiag, setErrorDiag] = useState<string | null>(null);
   const [is404, setIs404] = useState(false);
 
-  // Sync with prop changes from parent
   useEffect(() => {
     setActiveTxnId(transactionId);
   }, [transactionId]);
 
-  // Track the last fetched ID to avoid redundant refetches
   const lastFetchedIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (!activeTxnId) {
       setCaseData(null);
       setError(null);
+      setErrorDiag(null);
       setIs404(false);
       lastFetchedIdRef.current = null;
       return;
     }
 
-    // Don't refetch if we already have data for this exact ID
     if (activeTxnId === lastFetchedIdRef.current && caseData !== null) {
       return;
     }
@@ -96,6 +85,7 @@ export function CaseInvestigation({ transactionId }: CaseInvestigationProps) {
     let cancelled = false;
     setCaseData(null);
     setError(null);
+    setErrorDiag(null);
     setIs404(false);
     setIsLoading(true);
 
@@ -106,12 +96,13 @@ export function CaseInvestigation({ transactionId }: CaseInvestigationProps) {
           lastFetchedIdRef.current = activeTxnId;
         }
       })
-      .catch((err: Error) => {
+      .catch((err: any) => {
         if (!cancelled) {
-          if (err.message.includes('404')) {
+          if ((err instanceof ApiError && err.isNotFound) || String(err).includes('404')) {
             setIs404(true);
           } else {
-            setError(err.message);
+            setError('Unable to fetch transaction case details.');
+            setErrorDiag(err.message || String(err));
           }
         }
       })
@@ -120,8 +111,7 @@ export function CaseInvestigation({ transactionId }: CaseInvestigationProps) {
       });
 
     return () => { cancelled = true; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeTxnId]);
+  }, [activeTxnId, caseData]);
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -131,329 +121,222 @@ export function CaseInvestigation({ transactionId }: CaseInvestigationProps) {
     }
   };
 
-  // ─── Search / Lookup Bar (shared across states) ───────────────────
-  const renderSearchBar = () => (
-    <form className="case-search-bar" onSubmit={handleSearch}>
-      <input
-        type="text"
-        className="case-search-input mono"
-        placeholder="Enter transaction UUID to investigate..."
-        value={manualInput}
-        onChange={(e) => setManualInput(e.target.value)}
-      />
-      <button type="submit" className="case-search-btn mono">
-        INVESTIGATE
-      </button>
-    </form>
-  );
-
-  // ─── State: No transaction selected ────────────────────────────────
-  if (!activeTxnId) {
-    return (
-      <div className="case-surface">
-        <div className="case-top-controls">
-          {renderSearchBar()}
-        </div>
-        <div className="case-empty-state">
-          <div className="case-empty-icon">—</div>
-          <h3>No Transaction Selected</h3>
-          <p>
-            Select a transaction row from the Attack Lab event stream to investigate
-            its feature values, score breakdown, and decision rationale, or enter a transaction UUID above.
-          </p>
-          <div className="case-empty-hint mono">
-            02 Attack Lab → click any row → opens here
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  // ─── State: Loading ────────────────────────────────────────────────
-  if (isLoading) {
-    return (
-      <div className="case-surface">
-        <div className="case-top-controls">
-          {renderSearchBar()}
-        </div>
-        <div className="case-identity-bar">
-          <span className="cib-eyebrow mono">CASE INVESTIGATION</span>
-          <div className="cib-title-row">
-            <span className="cib-txn-id mono">{activeTxnId}</span>
-          </div>
-        </div>
-        <div className="case-loading-state">
-          <div className="case-loading-spinner" />
-          <span>Loading case data from T16 endpoint…</span>
-        </div>
-      </div>
-    );
-  }
-
-  // ─── State: 404 — Unknown transaction ──────────────────────────────
-  if (is404) {
-    return (
-      <div className="case-surface">
-        <div className="case-top-controls">
-          {renderSearchBar()}
-        </div>
-        <div className="case-identity-bar">
-          <span className="cib-eyebrow mono">CASE INVESTIGATION</span>
-          <div className="cib-title-row">
-            <span className="cib-txn-id mono">{activeTxnId}</span>
-            <span className="cib-status-pill error-pill mono">404 NOT FOUND</span>
-          </div>
-        </div>
-        <div className="case-404-state">
-          <div className="case-404-icon mono">✕</div>
-          <div className="case-404-text">
-            <h4>Case Not Found</h4>
-            <p>
-              Transaction <code className="mono">{activeTxnId}</code> does not exist
-              in the database. This may be an invalid ID or a transaction from a
-              different run that has since been cleaned up.
-            </p>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  // ─── State: Fetch error ────────────────────────────────────────────
-  if (error) {
-    return (
-      <div className="case-surface">
-        <div className="case-top-controls">
-          {renderSearchBar()}
-        </div>
-        <div className="case-identity-bar">
-          <span className="cib-eyebrow mono">CASE INVESTIGATION</span>
-          <div className="cib-title-row">
-            <span className="cib-txn-id mono">{activeTxnId}</span>
-          </div>
-        </div>
-        <div className="case-error-state">
-          Case data unavailable: {error}
-        </div>
-      </div>
-    );
-  }
-
-  // ─── State: No data (shouldn't happen, but safe) ───────────────────
-  if (!caseData) return null;
-
-  const { transaction, features, gbt_score, anomaly_score, final_score, decision, top_contributing_features } = caseData;
-
   return (
-    <div className="case-surface">
-      {/* ═══ Search / Switcher ═══ */}
-      <div className="case-top-controls">
-        {renderSearchBar()}
-      </div>
-
-      {/* ═══ 1. Transaction Identity Bar ═══ */}
-      <div className="case-identity-bar">
-        <div className="cib-top-row">
-          <div className="cib-left">
-            <span className="cib-eyebrow mono">CASE INVESTIGATION</span>
-            <div className="cib-title-row">
-              <span className="cib-txn-id mono">{transaction.id}</span>
-              <span className={`cib-decision-badge ${decisionClass(decision)}`}>
-                {decision.toUpperCase()}
-              </span>
-            </div>
+    <div className="workspace-container">
+      {/* ═══ Top Search / Lookup Bar ═══ */}
+      <header className="command-bar">
+        <div className="command-bar-header">
+          <div className="command-bar-title">
+            <span className="dot-live" />
+            <span>TRANSACTION FORENSIC INVESTIGATION</span>
           </div>
-          <div className="cib-right mono">
-            <div className="cib-meta-cell">
-              <span className="cib-meta-k">TIMESTAMP</span>
-              <span className="cib-meta-v">{transaction.timestamp}</span>
-            </div>
-            <div className="cib-meta-cell">
-              <span className="cib-meta-k">USER</span>
-              <span className="cib-meta-v">{transaction.user_id}</span>
-            </div>
-            <div className="cib-meta-cell">
-              <span className="cib-meta-k">AMOUNT</span>
-              <span className="cib-meta-v">${transaction.amount.toFixed(2)}</span>
-            </div>
-          </div>
-        </div>
-        <div className="cib-secondary-row mono">
-          <span className="cib-detail">
-            <span className="cib-detail-k">MERCHANT</span> {transaction.merchant_id}
-          </span>
-          <span className="cib-detail">
-            <span className="cib-detail-k">DEVICE</span> {transaction.device_id}
-          </span>
-          {transaction.attack_family && (
-            <span className="cib-detail">
-              <span className="cib-detail-k">FAMILY</span> {transaction.attack_family}
-            </span>
-          )}
-          <span className="cib-detail">
-            <span className="cib-detail-k">GROUND TRUTH</span>{' '}
-            {transaction.is_legitimate ? 'Legitimate' : 'Attack'}
+          <span style={{ fontSize: '11px', color: 'var(--text-muted)' }} className="mono">
+            GET /api/cases/&#123;transaction_id&#125;
           </span>
         </div>
-      </div>
 
-      {/* ═══ 2 & 3. Two-Column Grid: Features + Scores ═══ */}
-      <div className="case-analysis-grid">
-        {/* Left Column: Feature Values */}
-        <div className="case-features-section">
-          <div className="cfs-header">
-            <div className="cfs-title-group">
-              <span className="cfs-tag mono">T5 PIPELINE</span>
-              <span className="cfs-title">Transaction Feature Values</span>
-            </div>
-            <span className="cfs-count mono">6 features</span>
-          </div>
-          <div className="cfs-feature-list">
-            {FEATURE_ORDER.map((key) => {
-              const value = features[key as keyof typeof features];
-              const isBinary = key === 'mcc_match_top5' || key === 'device_seen_before';
-              return (
-                <div key={key} className="cfs-feature-row">
-                  <div className="cfs-feature-left">
-                    <span className="cfs-feature-name">{FEATURE_LABELS[key]}</span>
-                    <span className="cfs-feature-key mono">{key}</span>
-                  </div>
-                  <div className="cfs-feature-right">
-                    <span className={`cfs-feature-value mono ${isBinary ? (value === 1 ? 'val-yes' : 'val-no') : ''}`}>
-                      {value !== undefined && value !== null
-                        ? formatFeatureValue(key, value)
-                        : '—'}
-                    </span>
-                  </div>
+        <form onSubmit={handleSearch} style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+          <input
+            type="text"
+            className="mono"
+            placeholder="Enter transaction UUID (or click from Attack Lab feed)..."
+            value={manualInput}
+            onChange={(e) => setManualInput(e.target.value)}
+            style={{
+              flex: 1,
+              background: 'var(--bg-input)',
+              border: '1px solid var(--border-line)',
+              padding: '10px 14px',
+              borderRadius: 'var(--radius-md)',
+              fontSize: '13px',
+              color: 'var(--text-primary)',
+              outline: 'none',
+            }}
+          />
+          <button type="submit" className="btn-action-primary mono">
+            LOOKUP CASE
+          </button>
+        </form>
+      </header>
+
+      {/* ═══ State Feedback Handling ═══ */}
+      {isLoading && (
+        <StatusNotice
+          type="initializing"
+          title="Loading Forensic Case Details"
+          message={`Retrieving multi-feature attribution for transaction ${activeTxnId}...`}
+        />
+      )}
+
+      {is404 && (
+        <StatusNotice
+          type="empty"
+          title="Transaction Case Not Found"
+          message={`No transaction with ID '${activeTxnId}' was found in the database. Ensure the run has executed and the transaction was recorded.`}
+        />
+      )}
+
+      {error && (
+        <StatusNotice
+          type="reconnecting"
+          title="Forensic Data Unavailable"
+          message={error}
+          diagnostics={errorDiag}
+          onRetry={() => {
+            if (activeTxnId) {
+              lastFetchedIdRef.current = null;
+              setActiveTxnId(activeTxnId);
+            }
+          }}
+        />
+      )}
+
+      {!activeTxnId && !isLoading && (
+        <StatusNotice
+          type="empty"
+          title="No Transaction Selected"
+          message="Enter a transaction UUID in the lookup bar above or click any transaction row in the Attack Lab live feed to inspect its 6-feature attribution breakdown."
+        />
+      )}
+
+      {/* ═══ Case Details View ═══ */}
+      {caseData && !isLoading && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--sp-6)' }}>
+          {/* Header Summary Card */}
+          <div className="clay-card" style={{ padding: 'var(--sp-6)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '16px' }}>
+              <div>
+                <span style={{ fontSize: '10px', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }} className="mono">
+                  TRANSACTION UUID
+                </span>
+                <h3 style={{ fontFamily: 'var(--font-mono)', fontSize: '18px', fontWeight: 700, color: 'var(--text-primary)', marginTop: '2px' }}>
+                  {caseData.transaction.id}
+                </h3>
+                <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '4px' }}>
+                  Timestamp: {caseData.transaction.timestamp} &bull; User: {caseData.transaction.user_id} &bull; Merchant: {caseData.transaction.merchant_id}
                 </div>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Right Column: Score Breakdown */}
-        <div className="case-scores-section">
-          <div className="css-header">
-            <div className="css-title-group">
-              <span className="css-tag mono">SCORING</span>
-              <span className="css-title">Decision Breakdown</span>
-            </div>
-          </div>
-          <div className="css-score-stack">
-            <div className="css-score-row">
-              <div className="css-score-label">
-                <span className="css-score-name">GBT Score</span>
-                <span className="css-score-desc">Gradient Boosted Trees attack probability</span>
               </div>
-              <span className="css-score-value mono">{gbt_score.toFixed(4)}</span>
-              <div className="css-score-bar">
-                <div className="css-bar-fill" style={{ width: `${Math.min(gbt_score * 100, 100)}%`, background: 'var(--color-defense)' }} />
+
+              {/* Case Investigation Perspective Semantics: Block = Red, Allow = Green */}
+              <div>
+                <span className={`decision-badge mono case-${caseData.decision}`} style={{ fontSize: '14px', padding: '6px 14px' }}>
+                  {caseData.decision === 'block' ? 'FLAGGED // BLOCKED' : caseData.decision === 'allow' ? 'CLEARED // ALLOWED' : 'MANUAL REVIEW'}
+                </span>
               </div>
             </div>
 
-            <div className="css-score-row">
-              <div className="css-score-label">
-                <span className="css-score-name">Anomaly Score</span>
-                <span className="css-score-desc">Autoencoder reconstruction anomaly</span>
-              </div>
-              <span className="css-score-value mono">{anomaly_score.toFixed(4)}</span>
-              <div className="css-score-bar">
-                <div className="css-bar-fill" style={{ width: `${Math.min(anomaly_score * 100, 100)}%`, background: 'var(--color-violet)' }} />
-              </div>
-            </div>
-
-            <div className="css-score-row final-score-row">
-              <div className="css-score-label">
-                <span className="css-score-name">Final Score</span>
-                <span className="css-score-desc">Combined weighted score</span>
-              </div>
-              <span className={`css-score-value mono ${final_score >= 0.75 ? 'text-threat' : final_score >= 0.4 ? 'text-review' : 'text-adapt'}`}>
-                {final_score.toFixed(4)}
-              </span>
-              <div className="css-score-bar">
-                <div
-                  className="css-bar-fill"
-                  style={{
-                    width: `${Math.min(final_score * 100, 100)}%`,
-                    background: final_score >= 0.75
-                      ? 'var(--color-threat)'
-                      : final_score >= 0.4
-                        ? 'var(--color-review)'
-                        : 'var(--color-adapt)',
-                  }}
-                />
-              </div>
-            </div>
-
-            <div className={`css-decision-result ${decisionClass(decision)}`}>
-              <span className="css-decision-label">DECISION</span>
-              <span className="css-decision-value">{decision.toUpperCase()}</span>
-            </div>
-          </div>
-
-          {/* Policy Reference */}
-          <div className="css-policy-ref mono">
-            <span className="css-policy-k">POLICY</span>
-            <span className="css-policy-v">
-              final = 0.6 × gbt + 0.4 × anomaly · Thresholds: 0.40 (review) / 0.75 (block)
-            </span>
-          </div>
-        </div>
-      </div>
-
-      {/* ═══ 4. Top Contributing Features (Per-Transaction Local Attribution) ═══ */}
-      <div className="case-attribution-section">
-        <div className="cas-header">
-          <div className="cas-title-group">
-            <span className="cas-tag mono">LOCAL ATTRIBUTION</span>
-            <span className="cas-title">Why This Transaction Scored This Way</span>
-          </div>
-          <span className="cas-note">
-            Per-transaction decision-path attribution for this specific prediction — not global model importances
-          </span>
-        </div>
-        <div className="cas-bar-chart">
-          {top_contributing_features.map((feat, idx) => {
-            const maxAbsContrib = Math.max(
-              ...top_contributing_features.map((f) => Math.abs(f.contribution)),
-              1,
-            );
-            const barWidthPct = Math.min((Math.abs(feat.contribution) / maxAbsContrib) * 100, 100);
-            const isPositive = feat.contribution >= 0;
-
-            return (
-              <div key={feat.feature} className="cas-bar-row">
-                <div className="cas-bar-label">
-                  <span className="cas-bar-rank mono">{idx + 1}</span>
-                  <div className="cas-bar-name-block">
-                    <span className="cas-bar-name">{FEATURE_LABELS[feat.feature] ?? feat.feature}</span>
-                    <span className="cas-bar-key mono">{feat.feature}</span>
-                  </div>
+            {/* Score Breakdown Bar */}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '12px', background: 'var(--bg-input)', padding: '14px', borderRadius: 'var(--radius-md)', marginTop: '16px' }} className="mono">
+              <div>
+                <span style={{ fontSize: '10px', fontWeight: 700, color: 'var(--text-muted)' }}>AMOUNT</span>
+                <div style={{ fontSize: '18px', fontWeight: 700, color: 'var(--text-primary)' }}>
+                  ${caseData.transaction.amount.toFixed(2)}
                 </div>
-                <div className="cas-bar-viz">
-                  <div className="cas-bar-track">
+              </div>
+              <div>
+                <span style={{ fontSize: '10px', fontWeight: 700, color: 'var(--text-muted)' }}>GBT PROBABILITY</span>
+                <div style={{ fontSize: '18px', fontWeight: 700, color: 'var(--text-primary)' }}>
+                  {caseData.gbt_score.toFixed(4)}
+                </div>
+              </div>
+              <div>
+                <span style={{ fontSize: '10px', fontWeight: 700, color: 'var(--text-muted)' }}>AE ANOMALY</span>
+                <div style={{ fontSize: '18px', fontWeight: 700, color: 'var(--text-primary)' }}>
+                  {caseData.anomaly_score.toFixed(4)}
+                </div>
+              </div>
+              <div>
+                <span style={{ fontSize: '10px', fontWeight: 700, color: 'var(--text-muted)' }}>COMPOSITE RISK</span>
+                <div style={{ fontSize: '18px', fontWeight: 700, color: caseData.final_score >= 0.75 ? 'var(--color-threat)' : caseData.final_score >= 0.4 ? 'var(--color-review)' : 'var(--color-adapt)' }}>
+                  {caseData.final_score.toFixed(4)}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* ═══ Forensic 2-Column Grid (6 Pipeline Features + Tree Attribution) ═══ */}
+          <div className="case-forensic-grid">
+            {/* Left: 6 Pipeline Features */}
+            <div className="clay-card" style={{ padding: 'var(--sp-6)' }}>
+              <div style={{ marginBottom: '16px' }}>
+                <h4 style={{ fontFamily: 'var(--font-heading)', fontSize: '15px', fontWeight: 600, color: 'var(--text-primary)' }}>
+                  Pipeline Feature Vector (6 Inputs)
+                </h4>
+                <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
+                  Exact numerical and categorical features fed into GBT &amp; Autoencoder
+                </span>
+              </div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                {FEATURE_ORDER.map((fKey) => {
+                  const val = caseData.features[fKey as keyof typeof caseData.features];
+                  const label = FEATURE_LABELS[fKey] || fKey;
+
+                  return (
                     <div
-                      className={`cas-bar-fill ${isPositive ? 'contrib-positive' : 'contrib-negative'}`}
-                      style={{ width: `${barWidthPct}%` }}
-                    />
-                  </div>
-                  <div className="cas-bar-values mono">
-                    <span className={`cas-contrib ${isPositive ? 'text-threat' : 'text-defense'}`}>
-                      {isPositive ? '+' : ''}{feat.contribution.toFixed(4)}
-                    </span>
-                    <span className="cas-rel-imp">
-                      {(feat.relative_importance * 100).toFixed(1)}%
-                    </span>
-                    <span className="cas-raw-val">
-                      val={feat.value.toFixed(4)}
-                    </span>
-                  </div>
-                </div>
+                      key={fKey}
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        padding: '10px 14px',
+                        background: 'var(--bg-input)',
+                        border: '1px solid var(--border-subtle)',
+                        borderRadius: 'var(--radius-md)',
+                      }}
+                      className="mono"
+                    >
+                      <div>
+                        <div style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-primary)' }}>{label}</div>
+                        <span style={{ fontSize: '10px', color: 'var(--text-muted)' }}>{fKey}</span>
+                      </div>
+                      <strong style={{ fontSize: '13px', color: 'var(--color-accent)' }}>
+                        {val !== undefined ? formatFeatureValue(fKey, val) : '—'}
+                      </strong>
+                    </div>
+                  );
+                })}
               </div>
-            );
-          })}
+            </div>
+
+            {/* Right: Local Tree Attribution Contribution Bars */}
+            <div className="clay-card" style={{ padding: 'var(--sp-6)' }}>
+              <div style={{ marginBottom: '16px' }}>
+                <h4 style={{ fontFamily: 'var(--font-heading)', fontSize: '15px', fontWeight: 600, color: 'var(--text-primary)' }}>
+                  Local Tree Contribution Attribution
+                </h4>
+                <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
+                  Per-sample decision-path traversal explaining risk drivers
+                </span>
+              </div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                {caseData.top_contributing_features.map((feat) => {
+                  const isRiskDriver = feat.contribution > 0;
+                  const absPct = Math.min(100, Math.abs(feat.relative_importance) * 100);
+
+                  return (
+                    <div key={feat.feature} className="attribution-bar-row">
+                      <div className="attribution-bar-label mono">
+                        <span style={{ fontWeight: 600 }}>{FEATURE_LABELS[feat.feature] || feat.feature}</span>
+                        <span className={isRiskDriver ? 'text-threat' : 'text-adapt'}>
+                          {isRiskDriver ? '+' : ''}{feat.contribution.toFixed(4)} ({absPct.toFixed(0)}%)
+                        </span>
+                      </div>
+                      <div className="attribution-bar-track">
+                        <div
+                          className={`attribution-bar-fill ${isRiskDriver ? 'positive' : 'negative'}`}
+                          style={{ width: `${absPct}%` }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }

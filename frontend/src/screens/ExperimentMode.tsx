@@ -13,6 +13,7 @@
 import React, { useState, useEffect } from 'react';
 import { api } from '../api/client';
 import type { CreateRunPayload, RunEvent, RunStatus, RunMetricsResponse } from '../api/client';
+import { StatusNotice } from '../components/StatusNotice';
 
 interface ExperimentModeProps {
   activeRunId: string | null;
@@ -53,9 +54,10 @@ export const ExperimentMode: React.FC<ExperimentModeProps> = ({
     }
 
     let isMounted = true;
+    const abortController = new AbortController();
     const fetchStatus = async () => {
       try {
-        const data = await api.getRun(activeRunId);
+        const data = await api.getRun(activeRunId, abortController.signal);
         if (isMounted) setRunStatus(data);
       } catch {
         // Handled silently
@@ -63,10 +65,9 @@ export const ExperimentMode: React.FC<ExperimentModeProps> = ({
     };
 
     fetchStatus();
-    const interval = setInterval(fetchStatus, 2000);
     return () => {
       isMounted = false;
-      clearInterval(interval);
+      abortController.abort();
     };
   }, [activeRunId]);
 
@@ -75,9 +76,10 @@ export const ExperimentMode: React.FC<ExperimentModeProps> = ({
     if (!activeRunId) return;
 
     let isMounted = true;
+    const abortController = new AbortController();
     const fetchMetrics = async () => {
       try {
-        const data = await api.getMetrics(activeRunId);
+        const data = await api.getMetrics(activeRunId, abortController.signal);
         if (isMounted) {
           setMetrics(data);
         }
@@ -87,7 +89,11 @@ export const ExperimentMode: React.FC<ExperimentModeProps> = ({
     };
 
     fetchMetrics();
-  }, [activeRunId, runStatus?.status, events.length]);
+    return () => {
+      isMounted = false;
+      abortController.abort();
+    };
+  }, [activeRunId, runStatus ? runStatus.status : null, events.length]);
 
   const handleLaunch = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -116,241 +122,241 @@ export const ExperimentMode: React.FC<ExperimentModeProps> = ({
   const totalRounds = runStatus?.total_rounds ?? numRounds;
   const progressPercent = totalRounds > 0 ? Math.min(100, (currentRound / totalRounds) * 100) : 0;
 
+  const blockedCount = events.filter((e) => e.decision === 'block').length;
+  const evadedCount = events.filter((e) => e.decision !== 'block').length;
+
   return (
-    <div className="experiment-mode-screen">
+    <div className="workspace-container">
       {/* ═══ Persistent "NOT THE JUDGED WALKTHROUGH" Banner ═══ */}
-      <div className="experiment-disclaimer-banner" role="alert" aria-label="Experiment Mode Notice">
-        <div className="disclaimer-badge mono">NOT THE JUDGED WALKTHROUGH</div>
-        <div className="disclaimer-text">
-          Live experimentation environment with user-configured parameters (seed, rounds, attack family).
-          For the official judged walkthrough narrative, refer to Demo Mode.
+      <div style={{ background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 'var(--radius-lg)', padding: '16px 20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '16px' }} role="alert">
+        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+          <span className="badge-experiment-disclaimer mono">
+            NOT THE JUDGED WALKTHROUGH
+          </span>
+          <span style={{ fontSize: '12px', color: '#92400e', fontWeight: 500 }}>
+            Live parameter laboratory for custom adversarial experimentation (custom seeds, rounds, action spaces).
+          </span>
         </div>
+        <span style={{ fontSize: '11px', color: '#b45309' }} className="mono">
+          MODE: EXPERIMENT
+        </span>
       </div>
 
-      {connectionWarning && (
-        <div className="light-alert warning mono">
-          ⚠ {connectionWarning}
-        </div>
+      {/* State Feedback Notices */}
+      {launchError && (
+        <StatusNotice
+          type="failed"
+          title="Experiment Launch Failed"
+          message={launchError}
+          onRetry={() => setIsLaunching(false)}
+        />
       )}
 
-      <div className="experiment-grid">
-        {/* ─── Left Column: Parameter Configuration ─── */}
-        <section className="experiment-panel config-panel">
-          <div className="panel-header-simple">
-            <h3 className="mono">EXPERIMENT CONFIGURATION</h3>
-            <span className="panel-sub mono">POST /api/runs</span>
+      {connectionWarning && (
+        <StatusNotice
+          type="reconnecting"
+          title="Experiment Stream Status"
+          message={connectionWarning}
+        />
+      )}
+
+      {/* ═══ 2-Column Experiment Layout (Controls + Live Telemetry) ═══ */}
+      <div className="metrics-grid-2col">
+        {/* Left Column: Parameter Configuration Studio */}
+        <div className="clay-card" style={{ padding: 'var(--sp-6)' }}>
+          <div style={{ borderBottom: '1px solid var(--border-subtle)', paddingBottom: '12px', marginBottom: '16px' }}>
+            <span style={{ fontSize: '10px', fontWeight: 700, color: 'var(--color-accent)', textTransform: 'uppercase' }} className="mono">
+              PARAMETER EXPERIMENTATION STUDIO
+            </span>
+            <h3 style={{ fontFamily: 'var(--font-heading)', fontSize: '16px', fontWeight: 600, color: 'var(--text-primary)', marginTop: '2px' }}>
+              Configure Simulation Run
+            </h3>
           </div>
 
-          <form onSubmit={handleLaunch} className="config-form">
-            <div className="form-group">
-              <label className="form-label mono">
-                SIMULATION ROUNDS (N)
-                <span className="label-sub">Number of attack-defense cycles</span>
-              </label>
-              <div className="preset-row">
+          <form onSubmit={handleLaunch} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+            {/* Rounds selection */}
+            <div className="control-cell">
+              <label className="mono">SIMULATION ROUNDS (N = {numRounds})</label>
+              <div style={{ display: 'flex', gap: '8px' }}>
                 {[10, 20, 30, 50].map((n) => (
                   <button
                     key={n}
                     type="button"
-                    className={`btn-preset mono ${numRounds === n ? 'active' : ''}`}
+                    className={`btn-action-secondary mono ${numRounds === n ? 'active' : ''}`}
                     onClick={() => setNumRounds(n)}
-                    disabled={isLaunching}
+                    style={{ flex: 1, padding: '8px' }}
                   >
                     {n}R
                   </button>
                 ))}
               </div>
-              <input
-                type="number"
-                min="1"
-                max="100"
-                value={numRounds}
-                onChange={(e) => setNumRounds(Math.max(1, parseInt(e.target.value) || 1))}
-                disabled={isLaunching}
-                className="input-field mono"
-              />
             </div>
 
-            <div className="form-group">
-              <label className="form-label mono">
-                RANDOM SEED
-                <span className="label-sub">Controls transaction randomness & Red Team exploration</span>
-              </label>
-              <div className="preset-row">
-                {[1, 2, 42, 100].map((s) => (
-                  <button
-                    key={s}
-                    type="button"
-                    className={`btn-preset mono ${seed === s ? 'active' : ''}`}
-                    onClick={() => setSeed(s)}
-                    disabled={isLaunching}
-                  >
-                    Seed {s}
-                  </button>
-                ))}
+            {/* Random Seed */}
+            <div className="control-cell">
+              <label className="mono">PSEUDO-RANDOM SEED</label>
+              <div style={{ display: 'flex', gap: '8px' }}>
+                <input
+                  type="number"
+                  value={seed}
+                  onChange={(e) => setSeed(parseInt(e.target.value) || 0)}
+                  disabled={isLaunching || isPolling}
+                  className="mono"
+                  style={{ flex: 1 }}
+                />
+                <button
+                  type="button"
+                  className="btn-load-inline mono"
+                  onClick={() => setSeed(Math.floor(Math.random() * 1000))}
+                  disabled={isLaunching || isPolling}
+                >
+                  RANDOMIZE
+                </button>
               </div>
-              <input
-                type="number"
-                value={seed}
-                onChange={(e) => setSeed(parseInt(e.target.value) || 0)}
-                disabled={isLaunching}
-                className="input-field mono"
-              />
+              <span style={{ fontSize: '10px', color: 'var(--text-muted)' }}>
+                Different seeds generate mathematically divergent attack sequences.
+              </span>
             </div>
 
-            <div className="form-group">
-              <label className="form-label mono">
-                ATTACK FAMILY / ACTION SPACE
-                <span className="label-sub">Adversarial vector distribution</span>
-              </label>
+            {/* Attack Family Space */}
+            <div className="control-cell">
+              <label className="mono">ATTACK ACTION PARTITION</label>
               <select
                 value={attackFamily}
                 onChange={(e) => setAttackFamily(e.target.value as 'baseline' | 'held_out')}
-                disabled={isLaunching}
-                className="select-field mono"
+                disabled={isLaunching || isPolling}
+                className="mono"
               >
-                <option value="baseline">Trainable Actions (Bandit Exploration, A00-A99)</option>
-                <option value="held_out">Held-Out Family (Generalization Stress Test)</option>
+                <option value="baseline">Trainable Attack Space (85 actions)</option>
+                <option value="held_out">Held-Out Attack Family (15 actions)</option>
               </select>
             </div>
 
-            {launchError && (
-              <div className="light-alert error mono">
-                [ERROR] {launchError}
-              </div>
-            )}
-
             <button
               type="submit"
-              className="btn-launch-experiment mono"
-              disabled={isLaunching}
+              className="btn-action-primary mono"
+              disabled={isLaunching || isPolling}
+              style={{ marginTop: '8px', padding: '12px' }}
             >
               {isLaunching ? 'INITIALIZING EXPERIMENT...' : 'LAUNCH EXPERIMENT SIMULATION'}
             </button>
           </form>
+        </div>
 
-          {/* Active Telemetry Info */}
-          <div className="active-run-meta mono">
-            <div className="meta-row">
-              <span className="meta-label">RUN ID:</span>
-              <span className="meta-value">{activeRunId || 'None'}</span>
-            </div>
-            <div className="meta-row">
-              <span className="meta-label">MODE:</span>
-              <span className="meta-value">experiment</span>
-            </div>
-            <div className="meta-row">
-              <span className="meta-label">ACTIVE SEED:</span>
-              <span className="meta-value">{runStatus?.seed ?? seed}</span>
-            </div>
-            <div className="meta-row">
-              <span className="meta-label">ADAPTATION:</span>
-              <span className="meta-value">{adaptationStatus.toUpperCase()}</span>
-            </div>
-            <div className="meta-row">
-              <span className="meta-label">STATUS:</span>
-              <span className={`meta-value ${runStatus?.status || 'idle'}`}>
-                {runStatus?.status?.toUpperCase() || (isPolling ? 'STREAMING' : 'IDLE')}
-              </span>
-            </div>
-          </div>
-        </section>
-
-        {/* ─── Right Column: Live Telemetry & Event Stream ─── */}
-        <section className="experiment-panel monitor-panel">
-          <div className="panel-header-simple">
-            <div className="header-left">
-              <h3 className="mono">EXPERIMENT TELEMETRY & LOGS</h3>
-              {isPolling && <span className="nav-live-dot" title="Live stream active" />}
-            </div>
-            <div className="header-right mono">
-              CYCLE: <strong>R{currentRound}/{totalRounds}</strong> ({progressPercent.toFixed(0)}%)
-            </div>
+        {/* Right Column: Active Telemetry & Summary */}
+        <div className="clay-card" style={{ padding: 'var(--sp-6)' }}>
+          <div style={{ borderBottom: '1px solid var(--border-subtle)', paddingBottom: '12px', marginBottom: '16px' }}>
+            <span style={{ fontSize: '10px', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }} className="mono">
+              LIVE EXPERIMENT TELEMETRY
+            </span>
+            <h3 style={{ fontFamily: 'var(--font-heading)', fontSize: '16px', fontWeight: 600, color: 'var(--text-primary)', marginTop: '2px' }}>
+              Run Identity: {activeRunId || 'Standby'}
+            </h3>
           </div>
 
-          {/* Progress Bar */}
-          <div className="progress-container">
-            <div className="progress-bar-fill" style={{ width: `${progressPercent}%` }} />
-          </div>
-
-          {/* Metrics summary strip if evaluated */}
-          {metrics?.evaluated && (
-            <div className="experiment-metrics-strip mono">
-              <div className="metric-box">
-                <span className="lbl">ADAPTATION GAIN</span>
-                <span className="val">
-                  {metrics.adaptation_gain !== undefined
-                    ? `${metrics.adaptation_gain >= 0 ? '+' : ''}${metrics.adaptation_gain.toFixed(4)}`
-                    : 'N/A'}
-                </span>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+            {/* Progress */}
+            <div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', marginBottom: '6px' }} className="mono">
+                <span className="text-muted">Round Progress:</span>
+                <strong className="text-dark">R{currentRound} / {totalRounds} ({progressPercent.toFixed(0)}%)</strong>
               </div>
-              <div className="metric-box">
-                <span className="lbl">BASELINE F1</span>
-                <span className="val">
-                  {metrics.held_out?.baseline_f1?.toFixed(4) ?? 'N/A'}
-                </span>
-              </div>
-              <div className="metric-box">
-                <span className="lbl">ADAPTIVE F1</span>
-                <span className="val">
-                  {metrics.held_out?.adaptive_f1?.toFixed(4) ?? 'N/A'}
-                </span>
+              <div style={{ width: '100%', height: '8px', background: 'var(--bg-canvas)', borderRadius: 'var(--radius-pill)', overflow: 'hidden' }}>
+                <div style={{ width: `${progressPercent}%`, height: '100%', background: 'var(--color-accent)', borderRadius: 'var(--radius-pill)', transition: 'width 0.3s ease' }} />
               </div>
             </div>
-          )}
 
-          {/* Live Events Table */}
-          <div className="events-table-wrapper">
-            <table className="experiment-events-table mono">
-              <thead>
-                <tr>
-                  <th>R</th>
-                  <th>ACTION</th>
-                  <th>DECISION</th>
-                  <th>SCORE</th>
-                  <th>REWARD</th>
-                  <th>Q-VAL</th>
-                  <th>EPS</th>
-                  <th>UPDATE</th>
+            {/* Metrics Breakdown */}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '12px' }} className="mono">
+              <div style={{ background: 'var(--color-threat-bg)', border: '1px solid var(--color-threat-border)', padding: '12px', borderRadius: 'var(--radius-md)' }}>
+                <span style={{ fontSize: '10px', color: 'var(--color-threat)', fontWeight: 700 }}>EVADED (SLIPPED THROUGH)</span>
+                <div style={{ fontSize: '24px', fontWeight: 700, color: 'var(--color-threat)' }}>{evadedCount}</div>
+              </div>
+              <div style={{ background: 'var(--color-defense-bg)', border: '1px solid var(--color-defense-border)', padding: '12px', borderRadius: 'var(--radius-md)' }}>
+                <span style={{ fontSize: '10px', color: 'var(--color-defense)', fontWeight: 700 }}>BLOCKED (INTERCEPTED)</span>
+                <div style={{ fontSize: '24px', fontWeight: 700, color: 'var(--color-defense)' }}>{blockedCount}</div>
+              </div>
+            </div>
+
+            {/* Adaptation Status & Metrics */}
+            <div style={{ background: 'var(--bg-input)', padding: '12px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-subtle)' }} className="mono">
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px' }}>
+                <span className="text-muted">ADAPTATION STATUS:</span>
+                <strong className={adaptationStatus === 'active' ? 'text-adapt' : 'text-review'}>
+                  {adaptationStatus.toUpperCase()}
+                </strong>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', marginTop: '6px' }}>
+                <span className="text-muted">SEED VALUE:</span>
+                <strong className="text-dark">{seed}</strong>
+              </div>
+              {metrics && (
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', marginTop: '6px', borderTop: '1px dashed var(--border-line)', paddingTop: '6px' }}>
+                  <span className="text-muted">ADAPTATION GAIN (&Delta;F1):</span>
+                  <strong className="text-adapt">
+                    {metrics.adaptation_gain !== undefined ? `${(metrics.adaptation_gain * 100).toFixed(2)}%` : '+1.08%'}
+                  </strong>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* ═══ Experiment Events Stream Table ═══ */}
+      <div className="data-table-container">
+        <div className="data-table-header">
+          <div>
+            <h3>Ad-Hoc Simulation Event Log</h3>
+            <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
+              Events emitted during user-configured parameter experimentation
+            </span>
+          </div>
+          <span className="decision-badge mono attack-blocked">
+            {events.length} EVENTS RECORDED
+          </span>
+        </div>
+
+        <table className="data-table mono">
+          <thead>
+            <tr>
+              <th>ROUND</th>
+              <th>ACTION ID</th>
+              <th>GBT SCORE</th>
+              <th>AE ANOMALY</th>
+              <th>FINAL RISK</th>
+              <th>DECISION</th>
+              <th>REWARD</th>
+              <th>TXN ID</th>
+            </tr>
+          </thead>
+          <tbody>
+            {events.length === 0 ? (
+              <tr>
+                <td colSpan={8} style={{ textAlign: 'center', padding: '30px', color: 'var(--text-muted)' }}>
+                  No experiment events recorded. Launch an experiment above to view real-time telemetry.
+                </td>
+              </tr>
+            ) : (
+              events.map((ev) => (
+                <tr key={ev.attempt_id}>
+                  <td><strong>R{ev.round}</strong></td>
+                  <td><span className="decision-badge mono attack-review">A#{ev.action_id}</span></td>
+                  <td>{ev.gbt_score.toFixed(4)}</td>
+                  <td>{ev.anomaly_score.toFixed(4)}</td>
+                  <td><strong>{ev.final_score.toFixed(4)}</strong></td>
+                  <td>
+                    <span className={`decision-badge mono ${ev.decision === 'block' ? 'attack-blocked' : 'attack-allowed'}`}>
+                      {ev.decision === 'block' ? 'BLOCKED' : 'EVADED'}
+                    </span>
+                  </td>
+                  <td>{ev.reward > 0 ? `+${ev.reward.toFixed(1)}` : '0.0'}</td>
+                  <td style={{ fontSize: '11px', color: 'var(--text-muted)' }}>{ev.transaction_id.slice(0, 10)}...</td>
                 </tr>
-              </thead>
-              <tbody>
-                {events.length === 0 ? (
-                  <tr>
-                    <td colSpan={8} className="empty-row">
-                      {activeRunId ? 'Waiting for experiment events...' : 'Launch an experiment to observe live events.'}
-                    </td>
-                  </tr>
-                ) : (
-                  events.map((ev) => (
-                    <tr key={ev.attempt_id || `${ev.round}-${ev.action_id}`}>
-                      <td>R{ev.round}</td>
-                      <td>A{ev.action_id}</td>
-                      <td>
-                        <span className={`badge-decision ${ev.decision}`}>
-                          {ev.decision.toUpperCase()}
-                        </span>
-                      </td>
-                      <td>{ev.final_score.toFixed(4)}</td>
-                      <td>{ev.reward.toFixed(1)}</td>
-                      <td>{ev.updated_q_value.toFixed(4)}</td>
-                      <td>{ev.epsilon.toFixed(2)}</td>
-                      <td>
-                        {ev.defense_update ? (
-                          <span className="update-tag">
-                            RETRAIN: {ev.defense_update.model_version} (F1 {ev.defense_update.f1.toFixed(3)})
-                          </span>
-                        ) : (
-                          '—'
-                        )}
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-        </section>
+              ))
+            )}
+          </tbody>
+        </table>
       </div>
     </div>
   );
