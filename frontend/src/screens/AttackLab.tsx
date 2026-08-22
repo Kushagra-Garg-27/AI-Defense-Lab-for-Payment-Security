@@ -339,8 +339,8 @@ export const AttackLab: React.FC<AttackLabProps> = ({
               disabled={isLaunching || isPolling}
               className="mono"
             >
-              <option value="baseline">Trainable Attack Family (A01-A35)</option>
-              <option value="held_out">Held-Out Attack Family (A36-A50)</option>
+              <option value="baseline">Trainable Attack Space (85 actions)</option>
+              <option value="held_out">Held-Out Attack Family (15 actions)</option>
             </select>
           </div>
 

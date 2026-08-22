@@ -277,8 +277,8 @@ export const ExecutiveOverview: React.FC<ExecutiveOverviewProps> = ({
               disabled={isLaunching || isPolling}
               className="mono"
             >
-              <option value="baseline">Trainable (A01-A35)</option>
-              <option value="held_out">Held-Out (A36-A50)</option>
+              <option value="baseline">Trainable Attack Space (85 actions)</option>
+              <option value="held_out">Held-Out Attack Family (15 actions)</option>
             </select>
           </div>
 

@@ -44,9 +44,10 @@ Full seed-search record (strict R8/R9 recatch, 50 seeds tested):
   seed=25 FAIL  (no R8-9 block)       seed=50 FAIL (no R8-9 block)
 
 Seed 1 emergent narrative:
-  R4: action_id=78 evades (decision=allow, final_score=0.0191)
-  R5: DefenseUpdate fires (retrain with cumulative attack examples)
-  R8: action_id=78 re-caught (decision=block, final_score=0.9999)
+  R4: action_id=78 evades (decision=allow, final_score=0.0191) [Scene 5]
+  R5: DefenseUpdate fires (retrain with cumulative attack examples) [Scene 6]
+  R7: action_id=78 first post-retrain block (decision=block, final_score=0.9552)
+  R8: action_id=78 designated Scene 7 recatch meeting R8/R9 criterion (decision=block, final_score=1.0000)
 
   Scene 5 action_params: {action_id=78, amount_deviation=0.1,
     interval_multiplier=0.01, merchant_strategy=rotate_across,

@@ -30,7 +30,7 @@ export const LoopPipeline: React.FC<LoopPipelineProps> = ({
   modelVersion,
   isRunActive,
 }) => {
-  const actionId = latestEvent ? `Action #${latestEvent.action_id}` : 'A01-A35 Space';
+  const actionId = latestEvent ? `Action #${latestEvent.action_id}` : '85-Action Trainable Space';
   const epsilon = latestEvent ? latestEvent.epsilon.toFixed(3) : '—';
   const finalScore = latestEvent ? latestEvent.final_score.toFixed(4) : '—';
   const gbtScore = latestEvent ? latestEvent.gbt_score.toFixed(4) : '—';

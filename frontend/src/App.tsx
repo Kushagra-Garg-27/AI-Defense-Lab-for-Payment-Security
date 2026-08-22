@@ -12,7 +12,7 @@
  *   4. Experiment Mode
  */
 
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, useRef, lazy, Suspense } from 'react';
 import './index.css';
 
 import { useEventsPoll } from './api/useEventsPoll';
@@ -25,6 +25,12 @@ import { DefenseCenter } from './screens/DefenseCenter';
 import { CaseInvestigation } from './screens/CaseInvestigation';
 import { EvaluationMetrics } from './screens/EvaluationMetrics';
 import { ExperimentMode } from './screens/ExperimentMode';
+import { fadeInUp } from './lib/animations';
+
+// Lazy-load Three.js to avoid blocking initial render
+const ThreeBackground = lazy(() =>
+  import('./components/three/ThreeBackground').then(m => ({ default: m.ThreeBackground }))
+);
 
 export type ScreenId =
   | 'executive-overview'
@@ -40,22 +46,34 @@ interface NavItem {
   label: string;
   live: boolean;
   category?: 'primary' | 'experiment';
+  icon: string;
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { id: 'executive-overview',  code: '01', label: 'Executive Overview',           live: true,  category: 'primary' },
-  { id: 'attack-lab',          code: '02', label: 'Attack Lab / Live Simulation', live: true,  category: 'primary' },
-  { id: 'defense-center',      code: '03', label: 'Defense Center',               live: false, category: 'primary' },
-  { id: 'case-investigation',  code: '04', label: 'Case Investigation',           live: false, category: 'primary' },
-  { id: 'evaluation-metrics',  code: '05', label: 'Evaluation & Metrics',         live: false, category: 'primary' },
-  { id: 'experiment-mode',     code: '06', label: 'Experiment Mode',             live: true,  category: 'experiment' },
+  { id: 'executive-overview',  code: '01', label: 'Executive Overview',           live: true,  category: 'primary', icon: '◉' },
+  { id: 'attack-lab',          code: '02', label: 'Attack Lab / Live Simulation', live: true,  category: 'primary', icon: '⚔' },
+  { id: 'defense-center',      code: '03', label: 'Defense Center',               live: false, category: 'primary', icon: '⛊' },
+  { id: 'case-investigation',  code: '04', label: 'Case Investigation',           live: false, category: 'primary', icon: '⊡' },
+  { id: 'evaluation-metrics',  code: '05', label: 'Evaluation & Metrics',         live: false, category: 'primary', icon: '⊞' },
+  { id: 'experiment-mode',     code: '06', label: 'Experiment Mode',             live: true,  category: 'experiment', icon: '⚗' },
 ];
+
+const THREE_VARIANTS: Record<ScreenId, 'default' | 'attack' | 'defense' | 'subtle'> = {
+  'executive-overview': 'default',
+  'attack-lab': 'attack',
+  'defense-center': 'defense',
+  'case-investigation': 'subtle',
+  'evaluation-metrics': 'subtle',
+  'experiment-mode': 'default',
+};
 
 function App() {
   const [activeScreen, setActiveScreen] = useState<ScreenId>('executive-overview');
   const [activeRunId, setActiveRunId] = useState<string | null>(null);
   const [selectedTransactionId, setSelectedTransactionId] = useState<string | null>(null);
   const [activeRunStatus, setActiveRunStatus] = useState<RunStatus | null>(null);
+
+  const screenBodyRef = useRef<HTMLDivElement>(null);
 
   // ─── Fetch Active Run Mode/Status ──────────────────────────────────────────
   useEffect(() => {
@@ -113,12 +131,24 @@ function App() {
     setActiveRunId(runId);
   }, []);
 
+  // ─── Page transition animation ──────
+  useEffect(() => {
+    if (screenBodyRef.current) {
+      fadeInUp(screenBodyRef.current, 0.05);
+    }
+  }, [activeScreen]);
+
   // ─── Screen title for the header ──────
   const activeNavItem = NAV_ITEMS.find((n) => n.id === activeScreen)!;
   const isExperimentActive = activeScreen === 'experiment-mode' || activeRunStatus?.mode === 'experiment';
 
   return (
     <div className="app-layout">
+      {/* ═══ Three.js Background ═══ */}
+      <Suspense fallback={null}>
+        <ThreeBackground variant={THREE_VARIANTS[activeScreen]} />
+      </Suspense>
+
       {/* ═══ Sidebar Navigation ═══ */}
       <aside className="sidebar">
         <div className="sidebar-brand">
@@ -137,6 +167,7 @@ function App() {
               role="button"
               tabIndex={0}
               onKeyDown={(e) => { if (e.key === 'Enter') setActiveScreen(item.id); }}
+              aria-current={activeScreen === item.id ? 'page' : undefined}
             >
               <span className="nav-num mono">{item.code}</span>
               <span className="nav-label">{item.label}</span>
@@ -182,7 +213,7 @@ function App() {
           </div>
         </header>
 
-        <div className="screen-body">
+        <div className="screen-body" ref={screenBodyRef} key={activeScreen}>
           {/* ═══ Live Screens (receive polling data) ═══ */}
           {activeScreen === 'executive-overview' && (
             <ExecutiveOverview
