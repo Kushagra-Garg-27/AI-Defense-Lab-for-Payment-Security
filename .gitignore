@@ -60,6 +60,7 @@ data/metrics_run_*.json
 # Environment & Secrets
 .env
 .env.*
+!.env.example
 *.env
 *.pem
 *.key
