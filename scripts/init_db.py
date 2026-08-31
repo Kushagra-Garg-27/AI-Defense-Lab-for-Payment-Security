@@ -23,8 +23,11 @@ def init_db() -> None:
 
     schema_sql = schema_path.read_text(encoding="utf-8")
 
-    conn = sqlite3.connect(str(db_path))
+    conn = sqlite3.connect(str(db_path), timeout=30.0)
     try:
+        conn.execute("PRAGMA journal_mode=WAL;")
+        conn.execute("PRAGMA busy_timeout = 30000;")
+        conn.execute("PRAGMA synchronous = NORMAL;")
         conn.executescript(schema_sql)
         conn.commit()
     finally:

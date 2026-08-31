@@ -132,8 +132,9 @@ class EvaluationHarness:
             except Exception:
                 pass
 
-        conn = sqlite3.connect(str(self.db_path))
+        conn = sqlite3.connect(str(self.db_path), timeout=30.0)
         conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA busy_timeout = 30000;")
         try:
             run_row = conn.execute(
                 "SELECT * FROM runs WHERE run_id = ?",

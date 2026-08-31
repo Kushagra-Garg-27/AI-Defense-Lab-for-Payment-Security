@@ -5,6 +5,13 @@ FastAPI server providing ML-powered transaction risk scoring and simulation orch
 Includes T17 Failure-Handling Fallbacks (resilient SQLite failover, response caching, adaptation status).
 """
 
+import os
+os.environ["OMP_NUM_THREADS"] = "1"
+os.environ["MKL_NUM_THREADS"] = "1"
+os.environ["OPENBLAS_NUM_THREADS"] = "1"
+os.environ["VECLIB_MAXIMUM_THREADS"] = "1"
+os.environ["NUMEXPR_NUM_THREADS"] = "1"
+
 import sys
 import asyncio
 import json
@@ -39,7 +46,20 @@ from contextlib import asynccontextmanager
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Silence benign Windows Proactor socket shutdown WinError 10054 on client disconnect."""
+    """Initialize DB pragmas and silence benign Windows Proactor socket shutdown."""
+    if _DEFAULT_DB_PATH.exists():
+        try:
+            conn = sqlite3.connect(str(_DEFAULT_DB_PATH), timeout=30.0)
+            conn.execute("PRAGMA journal_mode=WAL;")
+            conn.execute("PRAGMA busy_timeout = 30000;")
+            conn.execute("PRAGMA synchronous = NORMAL;")
+            # Reconcile any orphaned runs from a previous server restart
+            conn.execute("UPDATE runs SET status = 'failed' WHERE status IN ('running', 'queued')")
+            conn.commit()
+            conn.close()
+        except Exception as e:
+            logger.warning(f"Database lifespan initialization warning: {e}")
+
     if sys.platform == "win32":
         try:
             loop = asyncio.get_running_loop()
@@ -260,14 +280,25 @@ def _run_simulation_task(
     db_path: pathlib.Path = _DEFAULT_DB_PATH,
 ) -> None:
     """Execute the simulation in-process via the orchestrator."""
-    orchestrator = SimulationOrchestrator(db_path=db_path)
-    orchestrator.run_simulation(
-        run_id=run_id,
-        mode=mode,
-        attack_family=attack_family,
-        num_rounds=num_rounds,
-        seed=seed,
-    )
+    try:
+        orchestrator = SimulationOrchestrator(db_path=db_path)
+        orchestrator.run_simulation(
+            run_id=run_id,
+            mode=mode,
+            attack_family=attack_family,
+            num_rounds=num_rounds,
+            seed=seed,
+        )
+    except Exception as exc:
+        logger.exception(f"Simulation run {run_id} failed with error: {exc}")
+        try:
+            conn = sqlite3.connect(str(db_path), timeout=30.0)
+            conn.execute("PRAGMA busy_timeout = 30000;")
+            conn.execute("UPDATE runs SET status = 'failed' WHERE run_id = ?", (run_id,))
+            conn.commit()
+            conn.close()
+        except Exception as db_err:
+            logger.error(f"Failed to record run {run_id} failure status: {db_err}")
 
 
 # ═══════════════════════════════════════════════════════════════════════════

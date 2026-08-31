@@ -73,7 +73,7 @@ response_cache = ResponseCache()
 def get_resilient_db_connection(
     primary_path: pathlib.Path = _DEFAULT_DB_PATH,
     backup_path: pathlib.Path = _BACKUP_DB_PATH,
-    timeout: float = 1.0,
+    timeout: float = 30.0,
 ) -> sqlite3.Connection:
     """
     Connect to primary database. If locked, missing, or corrupted,
@@ -85,6 +85,7 @@ def get_resilient_db_connection(
 
         conn = sqlite3.connect(str(primary_path), timeout=timeout)
         conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA busy_timeout = 30000;")
         # Integrity / sanity probe
         conn.execute("SELECT 1 FROM users LIMIT 1")
         return conn
@@ -99,6 +100,7 @@ def get_resilient_db_connection(
             try:
                 conn_backup = sqlite3.connect(str(backup_path), timeout=timeout)
                 conn_backup.row_factory = sqlite3.Row
+                conn_backup.execute("PRAGMA busy_timeout = 30000;")
                 conn_backup.execute("SELECT 1 FROM users LIMIT 1")
                 return conn_backup
             except Exception as backup_err:

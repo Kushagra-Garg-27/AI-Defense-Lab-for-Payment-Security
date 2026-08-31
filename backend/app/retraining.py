@@ -19,12 +19,20 @@ import logging
 import pathlib
 import random
 import sqlite3
+import gc
 from typing import Any
 
 import joblib
 import numpy as np
 import torch
 import torch.nn as nn
+
+try:
+    torch.set_num_threads(1)
+    torch.set_num_interop_threads(1)
+except Exception:
+    pass
+
 from sklearn.ensemble import GradientBoostingClassifier
 from sklearn.metrics import precision_recall_fscore_support
 from sklearn.preprocessing import StandardScaler
@@ -77,8 +85,9 @@ class RetrainingManager:
         self._load_base_data()
 
     def _load_base_data(self) -> None:
-        conn = sqlite3.connect(str(self.db_path))
+        conn = sqlite3.connect(str(self.db_path), timeout=30.0)
         conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA busy_timeout = 30000;")
         try:
             all_txns = load_transactions(conn)
             self.mcc_map = load_merchant_mcc_map(conn)
@@ -109,8 +118,9 @@ class RetrainingManager:
         """
         should_close = False
         if conn is None:
-            conn = sqlite3.connect(str(self.db_path))
+            conn = sqlite3.connect(str(self.db_path), timeout=30.0)
             conn.row_factory = sqlite3.Row
+            conn.execute("PRAGMA busy_timeout = 30000;")
             should_close = True
         else:
             conn.row_factory = sqlite3.Row
@@ -246,6 +256,10 @@ class RetrainingManager:
             self.previous_precision = precision
             self.previous_recall = recall
 
+            # Explicit memory cleanup
+            del X_tensor, train_rec, outputs, loss, optimizer
+            gc.collect()
+
             return {
                 "model_version": new_version,
                 "precision": precision,
@@ -259,6 +273,7 @@ class RetrainingManager:
 
         except Exception as exc:
             logger.warning(f"Retraining failed at round {round_num}: {exc}. Keeping previous model live.")
+            gc.collect()
             # Keep previous model live and log failure
             return {
                 "model_version": "failed",

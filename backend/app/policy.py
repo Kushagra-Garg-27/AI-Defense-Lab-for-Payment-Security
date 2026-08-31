@@ -131,8 +131,9 @@ def score_transaction(
     """
     target_db = pathlib.Path(db_path) if db_path is not None else _DEFAULT_DB_PATH
 
-    conn = sqlite3.connect(str(target_db))
+    conn = sqlite3.connect(str(target_db), timeout=30.0)
     conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA busy_timeout = 30000;")
     try:
         # 1. Fetch target transaction
         row = conn.execute(
